@@ -220,6 +220,7 @@ html[data-theme=dark] .empty{border-color:#33415f}
       </button>
     </form>
     <div class="row mt">
+      <button class="btn sm pri" data-act="scan">📷 Scansiona</button>
       <button class="btn sm" data-act="fromClients">+ Dai clienti</button>
       <button class="btn sm" data-act="bulk">+ Tanti insieme</button>
       <button class="btn sm" data-act="reverse" aria-label="Inverti l'ordine delle tappe">⇅ Inverti</button>
@@ -617,6 +618,47 @@ function bulkSheet(){openSheet('<h2>Aggiungi tante tappe</h2><p class="sub">Un i
     else toast('Aggiunte '+ok+' tappe')}}
 function clientsPick(){view='list';setTab('Clienti')}
 
+/* ========== SCANSIONE ETICHETTE ========== */
+const STREET=/(^|[\s,])(via|viale|v\.le|piazza|p\.zza|p\.za|piazzale|corso|c\.so|largo|vicolo|v\.lo|strada|str\.|lungomare|borgo|localit[aà]|loc\.|contrada|traversa|salita|scali|scalo|calata|rampa|galleria|frazione|fraz\.)\s/i;
+const PHONE=/(?:\+39[\s.]?)?(?:3\d{2}|0\d{1,3})[\s.\/-]?\d{3,4}[\s.]?\d{3,4}/;
+function parseScan(text){
+  const lines=text.split(/\n+/).map(l=>l.replace(/\s+/g,' ').trim()).filter(Boolean);const out=[];
+  for(let i=0;i<lines.length;i++){
+    if(!STREET.test(' '+lines[i]+' '))continue;
+    let street=lines[i].replace(/^.*?((via|viale|v\.le|piazza|p\.zza|p\.za|piazzale|corso|c\.so|largo|vicolo|v\.lo|strada|str\.|lungomare|borgo|localit[aà]|loc\.|contrada|traversa|salita|scali|scalo|calata|rampa|galleria|frazione|fraz\.)\s)/i,'$1');
+    let city='';const same=street.match(/^(.*?)[,\s]+(\d{5})\s+(.+)$/);
+    if(same){street=same[1];city=same[2]+' '+same[3]}
+    else{if(!/\d/.test(street)&&lines[i+1]&&/^(n\.?\s*)?\d{1,4}\s*[a-z]?\b/i.test(lines[i+1]))street+=' '+lines[i+1].replace(/^n\.?\s*/i,'');
+      for(let k=i+1;k<=i+3&&k<lines.length;k++){const m=lines[k].match(/(\d{5})\s+([^\d]+)$/);if(m){city=m[1]+' '+m[2];break}}}
+    city=city.replace(/\(?\b[A-Z]{2}\b\)?\s*$/,'').replace(/[,\s-]+$/,'').trim();
+    const prev=lines[i-1]||'';const name=prev&&!STREET.test(' '+prev+' ')&&!/\d{5}/.test(prev)&&!PHONE.test(prev)&&!/^(destinatario|mittente|a:|to:)$/i.test(prev)?prev.replace(/^(destinatario|a)[:\s]+/i,''):'';
+    let nxt=lines.length;for(let k=i+1;k<lines.length;k++){if(STREET.test(' '+lines[k]+' ')){nxt=k-1;break}}
+    let phone='';for(let k=Math.max(0,i-1);k<=i+4&&k<nxt;k++){const m=lines[k].match(PHONE);if(m&&!/^\d{5}\s/.test(lines[k])){phone=m[0].replace(/[^\d+]/g,'');break}}
+    const AB=[[/^p\.?\s?z?za\.?\s/i,'Piazza '],[/^p\.za\s/i,'Piazza '],[/^v\.le\s/i,'Viale '],[/^c\.so\s/i,'Corso '],[/^str\.\s/i,'Strada '],[/^loc\.\s/i,'Località '],[/^v\.lo\s/i,'Vicolo '],[/^fraz\.\s/i,'Frazione ']];AB.forEach(([r,v])=>{street=street.replace(r,v)});
+    out.push({q:street.replace(/[,\s]+$/,'')+(city?', '+city:''),name,phone});
+  }
+  if(!out.length&&text.trim().length>4)out.push({q:lines.join(', '),name:'',phone:''});
+  return out;
+}
+function scanSheet(){
+  openSheet('<h2>Scansiona etichetta</h2>'+
+  '<p class="sub"><b>1.</b> Tocca il riquadro qui sotto.<br><b>2.</b> Sulla tastiera tocca l’icona <b>Scansiona testo</b> (il riquadro con le righe), oppure tieni premuto nel riquadro e scegli «Scansiona testo».<br><b>3.</b> Inquadra l’etichetta e premi <b>Inserisci</b>.</p>'+
+  '<textarea id="scT" rows="6" placeholder="Qui comparirà il testo dell’etichetta"></textarea><div id="scP" class="mt"></div>'+
+  '<button class="btn pri big mt" id="scGo">Aggiungi al giro</button>'+
+  '<p class="sub mt">Puoi scansionare più etichette una dopo l’altra, o un’intera lista: le trovo tutte. Su Android usa Google Lens, copia il testo e incollalo qui.</p>');
+  const ta=$('#scT');setTimeout(()=>ta.focus(),60);
+  const prev=()=>{const it=parseScan(ta.value);$('#scP').innerHTML=it.length?it.map(x=>'<div class="opt"><b>'+esc(x.q)+'</b>'+(x.name||x.phone?'<small>'+esc([x.name,x.phone].filter(Boolean).join(' · '))+'</small>':'')+'</div>').join(''):''};
+  ta.addEventListener('input',prev);
+  $('#scGo').onclick=async()=>{const it=parseScan(ta.value);if(!it.length)return toast('Non ho letto nessun indirizzo: riprova a inquadrare');closeSheet();
+    if(it.length===1)return addScanned(it[0]);
+    let ok=0,ko=[];for(let i=0;i<it.length;i++){busy(true,'Cerco '+(i+1)+' di '+it.length+'…');const out=await resolveAddress(it[i].q,true);await sleep(300);
+      if(out.r){const s=makeStop(out.r,it[i].q,out.client,out.check);if(it[i].name&&!s.name)s.name=it[i].name;if(it[i].phone&&!s.phone)s.phone=it[i].phone;S.stops.push(s);const c=upsertClient(s);c.uses=(c.uses||0)+1;ok++}else ko.push(it[i].q)}
+    busy(false);markStale();save();render();toast('Aggiunte '+ok+' tappe'+(ko.length?', '+ko.length+' non trovate':''))};
+}
+async function addScanned(it){busy(true,'Cerco l’indirizzo…');const out=await resolveAddress(it.q);busy(false);
+  const go=r=>{const s=makeStop(r,it.q,out.client);if(it.name&&!s.name)s.name=it.name;if(it.phone&&!s.phone)s.phone=it.phone;pushStop(s);toast('Aggiunta: '+s.label,'Modifica',()=>editStop(s.id));if(s.warn)refineNum(s,it.q)};
+  if(out.err)return toast('Ricerca non riuscita: controlla la connessione');if(out.none)return notFound(it.q);if(out.pick)return pickSheet(out.pick,it.q,go);go(out.r)}
+
 /* ========== AZIONI ========== */
 document.addEventListener('click',e=>{
   const v=e.target.closest('[data-view]');if(v){view=v.dataset.view;render();return}
@@ -626,6 +668,7 @@ document.addEventListener('click',e=>{
     case 'optimize':optimize(true);break;
     case 'recalc':optimize(false);break;
     case 'bulk':bulkSheet();break;
+    case 'scan':scanSheet();break;
     case 'fromClients':clientsPick();break;
     case 'edit':editStop(id);break;
     case 'done':if(s){s.done=true;s.doneAt=Date.now();save();render();toast('Fatta!','Annulla',()=>{s.done=false;save();render()})}break;
