@@ -285,21 +285,42 @@ async function geocode(q){
     return{label,road,num:ad.house_number||'',city,prov:ad.county||'',lat:+x.lat,lon:+x.lon}}).filter(r=>{const k=norm(r.label);if(seen.has(k))return false;seen.add(k);return true});
 }
 const PFX=/^(via|viale|piazza|piazzale|corso|largo|vicolo|strada|lungomare|borgo|localita|loc|contrada|traversa|salita|scali|scalo|calata|rampa|galleria)\s+/;
-function typedNum(q){const m=q.replace(/\b(19|20)\d\d\b/g,'').match(/\b(\d{1,4})\s*([a-z])?\b/i);return m?(m[1]+(m[2]||'')).toLowerCase():''}
+const NUMRE=/\b(\d{1,4})\s*([a-z])?\b/gi;
+function lastNum(q){const s=q.replace(/\b(19|20)\d\d\b/g,'  ');let m,last=null;NUMRE.lastIndex=0;while((m=NUMRE.exec(s)))last=m;NUMRE.lastIndex=0;return last}
+function typedNum(q){const m=lastNum(q);return m?(m[1]+(m[2]||'')).toLowerCase():''}
+function stripNum(q){const m=lastNum(q);return m?(q.slice(0,m.index)+' '+q.slice(m.index+m[0].length)).replace(/\s+/g,' ').trim():q}
+function biasPoint(){if(lastPos)return lastPos;if(S.settings.start)return S.settings.start;const s=[...S.stops].reverse().find(x=>x.lat!=null);return s?{lat:s.lat,lon:s.lon}:null}
 /* Suggerimenti mentre scrivi (Photon: vie e attività) */
 const BIZ=new Set(['amenity','shop','office','tourism','craft','leisure','healthcare','club','emergency']);
-async function photon(q,signal){
-  const near=lastPos||S.settings.start;
-  let u='https://photon.komoot.io/api/?limit=7&bbox=6.6,35.4,18.6,47.1&q='+encodeURIComponent(q);
-  if(near)u+='&lat='+near.lat.toFixed(4)+'&lon='+near.lon.toFixed(4);
-  const r=await fetch(u,{signal});if(!r.ok)throw new Error('photon');const j=await r.json();const seen=new Set();
+async function photonRaw(q,signal,near){
+  let u='https://photon.komoot.io/api/?limit=12&bbox=6.6,35.4,18.6,47.1&q='+encodeURIComponent(q);
+  if(near)u+='&lat='+near.lat.toFixed(4)+'&lon='+near.lon.toFixed(4)+'&zoom=14&location_bias_scale=0.1';
+  const r=await fetch(u,{signal});if(!r.ok)throw new Error('photon');const j=await r.json();
   return (j.features||[]).filter(f=>!f.properties.countrycode||f.properties.countrycode==='IT').map(f=>{const p=f.properties,c=f.geometry.coordinates;
     const biz=BIZ.has(p.osm_key)&&p.name?p.name:'';const street=p.osm_key==='highway'||p.type==='street'?(p.name||''):(p.street||'');const num=p.housenumber||'';
     const city=p.city||p.town||p.village||p.locality||p.district||'';
     const addr=[street+(num?' '+num:''),city].filter(Boolean).join(', ');
     const label=addr||[p.name,city].filter(Boolean).join(', ');
-    return{label,road:street,num,city,prov:p.county||p.state||'',lat:c[1],lon:c[0],biz,title:biz||label,sub:biz?(addr||city):[p.county,p.state].filter(Boolean).join(', ')}})
-  .filter(r=>{if(!r.label)return false;const k=norm(r.title+'|'+r.label);if(seen.has(k))return false;seen.add(k);return true});
+    return{label,road:street,num,city,prov:p.county||p.state||'',lat:c[1],lon:c[0],biz}}).filter(r=>r.label);
+}
+async function photon(q,signal){
+  if(S.settings.gps&&!lastPos)gps();
+  const near=biasPoint();const n=typedNum(q);const words=norm(q).split(' ').length;
+  const calls=[photonRaw(q,signal,near)];
+  if(near&&words>=2)calls.push(photonRaw(q,signal,null));
+  if(n){const qs=stripNum(q);if(qs.length>=3)calls.push(photonRaw(qs,signal,near))}
+  const parts=await Promise.allSettled(calls);
+  if(signal&&signal.aborted)throw new Error('abort');
+  if(parts.every(x=>x.status==='rejected'))throw new Error('photon');
+  const seen=new Set(),nq=' '+norm(q)+' ';let out=[];
+  parts.forEach(x=>{if(x.status==='fulfilled')x.value.forEach(r=>{const k=norm((r.biz||'')+'|'+r.label);if(seen.has(k))return;seen.add(k);out.push(r)})});
+  out.forEach(r=>{const c=norm(r.city);r._c=c.length>2&&nq.includes(' '+c+' ')?0:1;r._n=n&&!r.biz?(norm(r.num).replace(/\s/g,'')===n?0:r.road&&!r.num?1:2):1;r._d=near?hav(near,r):0;
+    const dist=near&&r._d<300?' · '+km1(r._d)+' km':'';
+    if(r.biz){r.title=r.biz;r.sub=(r.label)+dist}
+    else if(n&&r.road&&!r.num){r.title=r.road+' '+n.toUpperCase()+(r.city?', '+r.city:'');r.sub='Civico da verificare sulla mappa'+dist}
+    else{r.title=r.label;r.sub=[r.prov].filter(Boolean).join(', ')+dist}});
+  out.sort((a,b)=>a._c-b._c||a._n-b._n||a._d-b._d);
+  return out.slice(0,8);
 }
 async function searchAll(q){let res=[];try{res=await photon(q)}catch(e){}if(!res.length){try{res=await geocode(q)}catch(e){return null}}return res}
 function localMatches(q){const n=norm(q);if(!n)return[];return S.clients.filter(c=>norm(c.label+' '+c.name).includes(n)).slice(0,3).map(c=>({...c,client:c,title:c.name||c.label,sub:c.name?c.label:'Cliente salvato'}))}
@@ -314,8 +335,9 @@ function renderSug(final){const box=$('#sug');
   box.classList.remove('hide')}
 async function runSug(q){sugCtl&&sugCtl.abort();sugCtl=new AbortController();
   try{const res=await photon(q,sugCtl.signal);if($('#q').value.trim()!==q)return;sugList=[...localMatches(q),...res];renderSug(true)}catch(e){}}
+$('#q').addEventListener('focus',()=>{if(S.settings.gps&&!lastPos)gps()});
 $('#q').addEventListener('input',()=>{clearTimeout(sugT);const q=$('#q').value.trim();if(q.length<3){hideSug();return}
-  sugList=localMatches(q);renderSug(false);sugT=setTimeout(()=>runSug(q),300)});
+  sugList=localMatches(q);renderSug(false);sugT=setTimeout(()=>runSug(q),400)});
 $('#sug').addEventListener('click',e=>{const b=e.target.closest('[data-sg]');if(!b)return;const r=sugList[+b.dataset.sg];const q=$('#q').value;hideSug();if(r)doAdd(r,q,r.client)});
 document.addEventListener('click',e=>{if(!e.target.closest('.sbox'))$('#sug').classList.add('hide')});
 
@@ -338,7 +360,7 @@ function upsertClient(s){const k=norm(s.label);let c=S.clients.find(x=>norm(x.la
   ['name','phone','note'].forEach(f=>{if(s[f])c[f]=s[f]});if(s.from!==undefined)c.from=s.from||c.from;if(s.to!==undefined)c.to=s.to||c.to;
   if(s.lat!=null){c.lat=s.lat;c.lon=s.lon}return c}
 function makeStop(r,q,client,check){const n=typedNum(q||'');
-  let label=r.label;if(!client&&!r.biz&&n&&!r.num&&r.road)label=r.road+' '+n+(r.city?', '+r.city:'');
+  let label=r.label;if(!client&&!r.biz&&n&&!r.num&&r.road)label=r.road+' '+n.toUpperCase()+(r.city?', '+r.city:'');
   return{id:uid(),label,lat:r.lat,lon:r.lon,name:client?.name||r.biz||'',phone:client?.phone||'',note:client?.note||'',from:client?.from||'',to:client?.to||'',done:false,skip:false,
     check:!!check,warn:(!client&&!r.biz&&n&&!r.num)?'Civico non trovato sulla mappa: posizione della via, controllala':''}}
 function pushStop(s){S.stops.push(s);const c=upsertClient(s);c.uses=(c.uses||0)+1;markStale();save();render()}
@@ -356,7 +378,8 @@ async function addFromText(q){
   if(conf.length===1&&!loc.length)return doAdd(conf[0],q);
   pickSheet(all,q,r=>doAdd(r,q,r.client));
 }
-function doAdd(r,q,client){const s=makeStop(r,q,client);pushStop(s);$('#q').value='';toast('Aggiunta: '+s.label,'Orario/telefono',()=>editStop(s.id))}
+function doAdd(r,q,client){const s=makeStop(r,q,client);pushStop(s);$('#q').value='';toast('Aggiunta: '+s.label,'Orario/telefono',()=>editStop(s.id));if(s.warn)refineNum(s,q)}
+async function refineNum(s,q){const n=typedNum(q);if(!n)return;try{const res=await geocode(s.label);const hit=res.find(r=>norm(r.num).replace(/\s/g,'')===n);if(hit&&S.stops.includes(s)){s.lat=hit.lat;s.lon=hit.lon;s.warn='';const c=upsertClient(s);markStale();save();render();toast('Civico '+n.toUpperCase()+' trovato: posizione esatta')}}catch(e){}}
 function pickSheet(list,q,fn){
   openSheet('<h2>Quale intendi?</h2><p class="sub">Hai scritto: «'+esc(q)+'»</p>'+list.map((r,i)=>'<button class="opt" data-i="'+i+'"><b>'+esc(r.title||r.label)+'</b><small>'+esc(r.title&&r.title!==r.label?r.label:(r.prov||''))+(r.client?' · cliente salvato':(!r.biz&&!r.num&&typedNum(q))?' · senza numero civico':'')+'</small></button>').join('')+
   '<button class="opt" data-i="map"><b>Nessuna di queste</b><small>La metto io sulla mappa</small></button>');
