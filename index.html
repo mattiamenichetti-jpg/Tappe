@@ -136,7 +136,38 @@ nav button.on::before{content:"";position:absolute;top:0;width:34px;height:3px;b
 #busy div{background:#fff;padding:18px 22px;border-radius:18px;font-weight:600;display:flex;gap:12px;align-items:center;box-shadow:var(--sh)}
 .spin{width:22px;height:22px;border:3px solid #e1e6f0;border-top-color:var(--pri);border-radius:50%;animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+html[data-theme=dark]{color-scheme:dark;--bg:#070a12;--card:#111827;--card2:#1a2234;--ink:#eaf0ff;--mut:#97a3bd;--pri:#4d7bff;--line:#243049;--ok:#2fd08a;--warn:#ffb84d;--bad:#ff5c7a;--grad:linear-gradient(135deg,#3d6bff 0%,#00c2ec 100%);--sh:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.35);--ring:0 0 0 3px rgba(77,123,255,.3)}
+html[data-theme=dark] header{background:#0c111d}
+html[data-theme=dark] input,html[data-theme=dark] select,html[data-theme=dark] textarea{background:#0f1626;color:var(--ink)}
+html[data-theme=dark] select option{background:#0f1626}
+html[data-theme=dark] #sug,html[data-theme=dark] .btn,html[data-theme=dark] .opt,html[data-theme=dark] #busy div,html[data-theme=dark] .empty{background:var(--card);border-color:var(--line)}
+html[data-theme=dark] .acts .btn{background:var(--card2)}
+html[data-theme=dark] .btn.pri,html[data-theme=dark] .btn.acc,html[data-theme=dark] .acts .btn.pri{background:var(--grad)}
+html[data-theme=dark] .sg:active{background:#18223a}
+html[data-theme=dark] .sgi{background:#1a2747;color:#8fb0ff}
+html[data-theme=dark] .sgi.b{background:#0f2f3a;color:#5fd8f5}
+html[data-theme=dark] .sgi.c{background:#33270f;color:var(--warn)}
+html[data-theme=dark] .seg{background:#0f1626}
+html[data-theme=dark] .seg button.on{background:var(--card2);color:var(--ink)}
+html[data-theme=dark] .banner{background:#2b2110;border-color:#5a431b;color:#ffd99a}
+html[data-theme=dark] .num{background:#18244a;color:#8fb0ff}
+html[data-theme=dark] .stop.done .num{background:#10301f}
+html[data-theme=dark] .chip{background:#1e2840;color:#c4cee6}
+html[data-theme=dark] .chip.t{background:#1a2747;color:#8fb0ff}
+html[data-theme=dark] .chip.late,html[data-theme=dark] .chip.chk{background:#3a1520;color:var(--bad)}
+html[data-theme=dark] .chip.wait{background:#33270f;color:var(--warn)}
+html[data-theme=dark] .chip.nx{background:var(--grad);color:#fff}
+html[data-theme=dark] nav{background:rgba(10,14,24,.92)}
+html[data-theme=dark] #map{background:#0b0f1a}
+html[data-theme=dark] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.95) saturate(.5)}
+html[data-theme=dark] .leaflet-popup-content-wrapper,html[data-theme=dark] .leaflet-popup-tip{background:var(--card);color:var(--ink)}
+html[data-theme=dark] .pin{background:#0f1626}
+html[data-theme=dark] .pin.n{background:var(--pri)}
+html[data-theme=dark] #toast{background:#1a2440;border:1px solid var(--line)}
+html[data-theme=dark] .spin{border-color:#243049;border-top-color:var(--pri)}
+html[data-theme=dark] .empty{border-color:#33415f}
 </style>
+<script>try{var t=(JSON.parse(localStorage.getItem('tappe_app_v1'))||{}).settings||{};var th=t.theme||'light';if(th==='auto')th=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=th}catch(e){document.documentElement.dataset.theme='light'}</script>
 </head>
 <body>
 
@@ -197,6 +228,10 @@ nav button.on::before{content:"";position:absolute;top:0;width:34px;height:3px;b
 
   <!-- IMPOSTAZIONI -->
   <section id="vImp" class="hide">
+    <div class="card"><h3>Aspetto</h3>
+      <div class="seg" id="setTheme" style="margin-top:4px"><button data-th="light">Chiaro</button><button data-th="dark">Scuro</button><button data-th="auto">Automatico</button></div>
+      <div class="sub mt">Automatico segue il tema del telefono.</div>
+    </div>
     <div class="card"><h3>Partenza</h3>
       <div class="sw"><span>Parti dalla mia posizione (GPS)</span><input type="checkbox" id="setGps"></div>
       <div class="sw"><span>Torna al punto di partenza</span><input type="checkbox" id="setRet"></div>
@@ -247,7 +282,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 const KEY='tappe_app_v1';
-const def=()=>({settings:{gps:true,ret:true,start:null,dep:'',svc:5,awake:true},stops:[],route:null,clients:[],history:[]});
+const def=()=>({settings:{gps:true,ret:true,start:null,dep:'',svc:5,awake:true,theme:'light'},stops:[],route:null,clients:[],history:[]});
 let S=load();
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.settings){const b=def();return{...b,...d,settings:{...b.settings,...d.settings}}}}catch(e){}return def()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('Memoria piena: esporta un backup e cancella vecchi giri')}}
@@ -556,7 +591,10 @@ $('#impFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new F
 ['gps','ret','awake'].forEach(k=>{const el=$('#set'+k[0].toUpperCase()+k.slice(1));el.onchange=()=>{S.settings[k]=el.checked;if(k!=='awake')markStale();save();if(k==='awake')el.checked?keepAwake():releaseAwake();render()}});
 $('#setDep').onchange=e=>{S.settings.dep=e.target.value;markStale();save();render()};
 $('#setSvc').onchange=e=>{S.settings.svc=+e.target.value;markStale();save();render()};
-function renderSettings(){$('#setGps').checked=S.settings.gps;$('#setRet').checked=S.settings.ret;$('#setAwake').checked=S.settings.awake;
+function applyTheme(){let th=S.settings.theme||'light';if(th==='auto')th=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';document.documentElement.dataset.theme=th;const m=document.querySelector('meta[name=theme-color]');if(m)m.content=th==='dark'?'#0c111d':'#ffffff';if(map&&view==='map'&&tab==='Giro')drawMap()}
+$('#setTheme').addEventListener('click',e=>{const b=e.target.closest('[data-th]');if(!b)return;e.stopPropagation();S.settings.theme=b.dataset.th;save();applyTheme();renderSettings()});
+try{matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(S.settings.theme==='auto')applyTheme()})}catch(e){}
+function renderSettings(){document.querySelectorAll('#setTheme button').forEach(b=>b.classList.toggle('on',b.dataset.th===(S.settings.theme||'light')));$('#setGps').checked=S.settings.gps;$('#setRet').checked=S.settings.ret;$('#setAwake').checked=S.settings.awake;
   $('#setDep').innerHTML='<option value="">Adesso, quando ottimizzo</option>'+HALF.map(h=>'<option'+(h===S.settings.dep?' selected':'')+'>'+h+'</option>').join('');
   $('#setSvc').innerHTML=[0,2,3,5,8,10,15,20,30].map(m=>'<option value="'+m+'"'+(m===+S.settings.svc?' selected':'')+'>'+m+' min</option>').join('');
   $('#startLbl').textContent=S.settings.start?'Partenza fissa: '+S.settings.start.label:'Nessuna partenza fissa salvata'}
@@ -596,7 +634,7 @@ function stopCard(s,n,next){
     '<button class="btn icon" data-act="edit" data-id="'+s.id+'" aria-label="Modifica">✎</button>')+'</div></div>';
 }
 function renderGiro(){
-  document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
+  document.querySelectorAll('#vGiro .seg button').forEach(b=>b.classList.toggle('on',b.dataset.view===view));
   $('#listWrap').classList.toggle('hide',view!=='list');$('#mapWrap').classList.toggle('hide',view!=='map');
   $('#stale').classList.toggle('hide',!(S.route&&S.route.stale&&S.stops.some(s=>!s.done)));
   $('#closeBtn').classList.toggle('hide',!S.stops.length);
@@ -624,7 +662,7 @@ function renderHistory(){const now=new Date();const d=(now.getDay()+6)%7;const w
     '<button class="btn sm" data-act="hRepeat" data-id="'+h.id+'">Ripeti</button><button class="btn sm icon bad" data-act="hDel" data-id="'+h.id+'" aria-label="Elimina giro">✕</button></div>').join(''):'<div class="sub">Quando chiudi un giro lo trovi qui, e puoi ripeterlo con un tocco.</div>'}
 function render(){renderHeader();if(tab==='Giro')renderGiro();if(tab==='Clienti')renderClients();if(tab==='Archivio')renderHistory();if(tab==='Imp')renderSettings()}
 
-render();
+applyTheme();render();
 if(S.settings.gps)gps();
 document.addEventListener('click',()=>{if(S.stops.some(s=>!s.done))keepAwake()},{once:true});
 }
