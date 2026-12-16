@@ -95,6 +95,7 @@ main{max-width:760px;margin:0 auto;padding:10px 14px 20px}
 #map{height:62vh;min-height:320px;border-radius:20px;margin-top:12px;z-index:0;border:1px solid var(--line);background:#0b0f1a}
 .pin{background:#0b1020;color:var(--cy);border:2px solid var(--cy);border-radius:10px;width:30px!important;height:30px!important;display:grid!important;place-items:center;font:700 13px 'Space Grotesk',sans-serif;box-shadow:0 0 14px rgba(34,227,255,.5)}
 .pin.d{color:var(--ok);border-color:var(--ok);box-shadow:none}.pin.l{color:var(--bad);border-color:var(--bad)}.pin.n{background:var(--grad);color:#05070e;border-color:#fff}.pin.s{background:#fff;color:#05070e;border-color:#fff}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.95) saturate(.5)}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:#0c1324;color:var(--ink)}
 .leaflet-container a{color:var(--cy)}
 
@@ -218,7 +219,7 @@ nav button.on svg{filter:drop-shadow(0 0 6px rgba(34,227,255,.7))}
       </div>
       <button class="btn bad mt" data-act="wipe">Cancella tutti i dati</button>
     </div>
-    <p class="sub" style="text-align:center">Tappe · mappe © OpenStreetMap, CARTO · ricerca Photon · percorsi OSRM</p>
+    <p class="sub" style="text-align:center">Tappe · mappe © OpenStreetMap · ricerca Photon · percorsi OSRM</p>
   </section>
 </main>
 
@@ -448,7 +449,7 @@ async function optimize(reorder){
 /* ========== MAPPA ========== */
 let map=null,layer=null,placing=null;
 function ensureMap(){if(map||!window.L)return;map=L.map('map',{zoomControl:true}).setView([43.7,10.4],11);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{maxZoom:19,subdomains:'abcd',attribution:'© OpenStreetMap © CARTO'}).addTo(map);layer=L.layerGroup().addTo(map);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);layer=L.layerGroup().addTo(map);
   map.on('click',e=>{if(!placing)return;const s=S.stops.find(x=>x.id===placing);placing=null;$('#map').style.cursor='';if(!s)return;
     s.lat=e.latlng.lat;s.lon=e.latlng.lng;s.warn='';s.check=false;const c=upsertClient(s);if(!c.uses)c.uses=1;markStale();save();render();toast('Posizione salvata per '+s.label)})}
 function drawMap(){
